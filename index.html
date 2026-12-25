@@ -104,6 +104,60 @@
   }
   .input.invalid, .textarea.invalid { border-color: var(--danger); background: #fff8f8; }
 
+  /* ---------- 5. 주소 검색 ---------- */
+  .addr-row { display: flex; gap: 8px; align-items: stretch; }
+  .addr-row + .addr-row { margin-top: 8px; }
+  .addr-postcode { flex: 1 1 auto; min-width: 0; }
+  .addr-base { flex: 1 1 auto; min-width: 0; }
+  .addr-search-btn {
+    -webkit-appearance: none; appearance: none; flex: 0 0 auto;
+    height: 50px; padding: 0 15px; border: 0; border-radius: 12px;
+    background: linear-gradient(135deg, #0d8a70, #12a283); color: #fff;
+    font: inherit; font-size: 15px; font-weight: 800; letter-spacing: -.2px;
+    display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+    cursor: pointer; white-space: nowrap;
+    box-shadow: 0 4px 12px rgba(14, 138, 112, .25);
+  }
+  .addr-search-btn:active { transform: translateY(1px); }
+  .addr-search-btn[hidden] { display: none; }
+  .addr-search-btn:disabled { opacity: .5; cursor: default; box-shadow: none; }
+  .input[readonly] { background: #f4f8f7; cursor: pointer; }
+  .input[readonly]:focus { border-color: var(--emerald); background: #fff; box-shadow: 0 0 0 3px rgba(14, 138, 112, .13); }
+  .addr-manual-link {
+    -webkit-appearance: none; appearance: none; display: inline-block;
+    margin: 8px 2px 0; padding: 4px 0; border: 0; background: none;
+    font: inherit; font-size: 12.5px; color: var(--muted); text-decoration: underline;
+    text-underline-offset: 2px; cursor: pointer;
+  }
+  .addr-manual-link:active { color: var(--emerald-dark); }
+
+  /* ---------- 주소 검색 레이어(모달) ---------- */
+  .addr-modal { position: fixed; inset: 0; z-index: 2000; display: none; }
+  .addr-modal.open { display: block; }
+  .addr-modal-backdrop { position: absolute; inset: 0; background: rgba(11, 26, 22, .55); }
+  .addr-modal-panel {
+    position: absolute; top: 0; bottom: 0; left: 0; right: 0; margin: 0 auto; max-width: 560px;
+    background: #fff; display: flex; flex-direction: column; overflow: hidden;
+  }
+  @media (min-width: 600px) {
+    .addr-modal-panel { top: 40px; bottom: 40px; border-radius: 18px; box-shadow: 0 18px 48px rgba(11, 26, 22, .3); }
+  }
+  .addr-modal-head {
+    flex: 0 0 auto; height: 54px; padding: 0 6px 0 16px;
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    border-bottom: 1px solid var(--line); background: #fff;
+  }
+  .addr-modal-title { font-size: 16px; font-weight: 800; color: #10231f; letter-spacing: -.3px; }
+  .addr-modal-close {
+    -webkit-appearance: none; appearance: none; width: 44px; height: 44px; padding: 0;
+    border: 0; border-radius: 50%; background: #f1f6f4; color: #31474a;
+    font-size: 24px; line-height: 1; cursor: pointer;
+    display: inline-flex; align-items: center; justify-content: center;
+  }
+  .addr-modal-close:active { background: #e2edea; }
+  .addr-modal-body { position: relative; flex: 1 1 auto; min-height: 0; background: #fff; }
+  .addr-modal-body > .postcode-embed { position: absolute; inset: 0; width: 100%; height: 100%; }
+
   /* ---------- Option buttons (radio style) ---------- */
   .opt-grid { display: grid; gap: 8px; }
   .opt-grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -391,8 +445,18 @@
           <label class="q-title" for="address"><span class="q-num">5.</span> 시공현장 주소</label>
           <span class="req">필수</span>
         </div>
-        <textarea class="textarea" id="address" name="address" rows="3" maxlength="300" placeholder="도로명 주소와 동·호수(상가명)까지 입력해 주세요."></textarea>
+        <div class="addr-row">
+          <input class="input addr-postcode" type="text" id="postcode" name="postcode" readonly inputmode="numeric" maxlength="10" placeholder="우편번호" aria-label="우편번호">
+          <button type="button" class="addr-search-btn" id="addrSearchBtn"><span aria-hidden="true">🔍</span> 주소 검색</button>
+        </div>
+        <div class="addr-row">
+          <input class="input addr-base" type="text" id="address" name="address" readonly maxlength="200" placeholder="주소 검색 버튼을 눌러 도로명 주소를 찾아 주세요.">
+        </div>
+        <div class="addr-row">
+          <input class="input" type="text" id="addressDetail" name="addressDetail" maxlength="100" placeholder="동·호수(상가명)를 입력해 주세요." autocomplete="address-line2">
+        </div>
         <p class="helper">도로명 주소와 동·호수(상가명)까지 입력해 주세요.</p>
+        <button type="button" class="addr-manual-link" id="addrManualLink">검색이 안 되시면 직접 입력</button>
         <p class="err" id="err-address" hidden></p>
       </section>
 
@@ -485,6 +549,21 @@
   <div class="foot">PLUG ELECTRICITY · 플러그전기</div>
 </div>
 
+<!-- 다음(카카오) 우편번호 검색 레이어 -->
+<div class="addr-modal" id="addrModal" role="dialog" aria-modal="true" aria-labelledby="addrModalTitle" aria-hidden="true">
+  <div class="addr-modal-backdrop" id="addrModalBackdrop"></div>
+  <div class="addr-modal-panel">
+    <div class="addr-modal-head">
+      <span class="addr-modal-title" id="addrModalTitle">주소 검색</span>
+      <button type="button" class="addr-modal-close" id="addrModalClose" aria-label="주소 검색 닫기">×</button>
+    </div>
+    <div class="addr-modal-body">
+      <div class="postcode-embed" id="postcodeEmbed"></div>
+    </div>
+  </div>
+</div>
+
+<script src="https://t1.kakaocdn.net/mapjsapi/bundle/postcode/prod/postcode.v2.js"></script>
 <script>
 (function () {
   'use strict';
@@ -518,7 +597,17 @@
   var nameInput = $('name');
   var phoneInput = $('phone');
   var dateInput = $('date');
+  var postcodeInput = $('postcode');
   var addressInput = $('address');
+  var addressDetailInput = $('addressDetail');
+  var addrSearchBtn = $('addrSearchBtn');
+  var addrManualLink = $('addrManualLink');
+  var addrModal = $('addrModal');
+  var addrModalClose = $('addrModalClose');
+  var addrModalBackdrop = $('addrModalBackdrop');
+  var postcodeEmbed = $('postcodeEmbed');
+  var addrManualMode = false;
+  var postcodeBuilt = false;
   var otherInput = $('other');
   var agreeInput = $('agree');
   var fileInput = $('fileInput');
@@ -694,7 +783,105 @@
   dateInput.addEventListener('input', function () { setInvalid(dateInput, false); clearErr('err-date'); });
   dateInput.addEventListener('change', function () { setInvalid(dateInput, false); clearErr('err-date'); });
   addressInput.addEventListener('input', function () { setInvalid(addressInput, false); clearErr('err-address'); });
+  postcodeInput.addEventListener('input', function () { setInvalid(addressInput, false); clearErr('err-address'); });
+  addressDetailInput.addEventListener('input', function () { clearErr('err-address'); });
   agreeInput.addEventListener('change', function () { clearErr('err-agree'); });
+
+  /* ---------- 5. 다음(카카오) 우편번호 검색 ---------- */
+  function composeAddress() {
+    var post = postcodeInput.value.trim();
+    var base = addressInput.value.trim();
+    var detail = addressDetailInput.value.trim();
+    if (!base) return '';
+    return (post ? '[' + post + '] ' : '') + base + (detail ? ' ' + detail : '');
+  }
+
+  function setManualMode(on) {
+    addrManualMode = !!on;
+    if (addrManualMode) {
+      postcodeInput.readOnly = false;
+      addressInput.readOnly = false;
+      addrSearchBtn.hidden = true;
+      addrManualLink.textContent = '주소 검색 사용하기';
+      addressInput.focus();
+    } else {
+      postcodeInput.readOnly = true;
+      addressInput.readOnly = true;
+      addrSearchBtn.hidden = false;
+      addrManualLink.textContent = '검색이 안 되시면 직접 입력';
+    }
+  }
+
+  function closeAddressModal() {
+    addrModal.classList.remove('open');
+    addrModal.setAttribute('aria-hidden', 'true');
+    document.body.style.overflow = '';
+  }
+
+  function fillFromPostcode(data) {
+    var post = (data.zonecode || '').trim();
+    var road = (data.roadAddress || data.address || '').trim();
+    var extra = '';
+    if (data.userSelectedType === 'R' || !data.jibunAddress) {
+      var roadInfo = data.userSelectedRoadAddress || {};
+      var bname = roadInfo.bname || '';
+      var bname2 = roadInfo.buildingName || '';
+      if (bname && /[동|로|가]$/g.test(bname)) extra += bname;
+      if (bname2 && roadInfo.apartment === 'Y') extra += (extra ? ', ' : '') + bname2;
+      if (!extra && data.buildingName) extra = data.buildingName;
+      if (extra) extra = ' (' + extra + ')';
+    }
+    postcodeInput.value = post;
+    addressInput.value = road + extra;
+    setInvalid(addressInput, false);
+    clearErr('err-address');
+    closeAddressModal();
+    window.setTimeout(function () {
+      try { addressDetailInput.focus(); } catch (e) {}
+    }, 80);
+  }
+
+  function openAddressModal() {
+    clearErr('err-address');
+    setInvalid(addressInput, false);
+    if (!(window.daum && window.daum.Postcode)) {
+      setErr('err-address', '주소 검색을 불러오지 못했어요. 아래 "검색이 안 되시면 직접 입력"을 눌러 직접 입력해 주세요.');
+      return;
+    }
+    addrModal.classList.add('open');
+    addrModal.setAttribute('aria-hidden', 'false');
+    document.body.style.overflow = 'hidden';
+    if (!postcodeBuilt) {
+      try {
+        var pc = new window.daum.Postcode({
+          oncomplete: fillFromPostcode,
+          width: '100%',
+          height: '100%'
+        });
+        pc.embed(postcodeEmbed);
+        postcodeBuilt = true;
+      } catch (e) {
+        postcodeBuilt = false;
+        closeAddressModal();
+        setErr('err-address', '주소 검색 창을 열지 못했어요. 잠시 후 다시 시도하거나 "검색이 안 되시면 직접 입력"을 눌러 주세요.');
+        return;
+      }
+    }
+    try { addrModalClose.focus(); } catch (e) {}
+  }
+
+  addrSearchBtn.addEventListener('click', openAddressModal);
+  addrModalClose.addEventListener('click', closeAddressModal);
+  addrModalBackdrop.addEventListener('click', closeAddressModal);
+  addressInput.addEventListener('click', function () {
+    if (!addrManualMode) openAddressModal();
+  });
+  addrManualLink.addEventListener('click', function () {
+    setManualMode(!addrManualMode);
+  });
+  document.addEventListener('keydown', function (ev) {
+    if (ev.key === 'Escape' && addrModal.classList.contains('open')) closeAddressModal();
+  });
 
   /* ---------- 사진 압축 업로드 ---------- */
   function loadImage(file) {
@@ -853,7 +1040,7 @@
     if (!state.timeSlot) fail('card-timeSlot', 'err-timeSlot', '방문견적 희망 시간대를 선택해 주세요.');
     if (!state.siteType) fail('card-siteType', 'err-siteType', '시공현장 유형을 선택해 주세요.');
 
-    if (!addressInput.value.trim()) fail('card-address', 'err-address', '시공현장 주소를 입력해 주세요.', addressInput);
+    if (!addressInput.value.trim()) fail('card-address', 'err-address', '시공현장 주소를 입력해 주세요. 주소 검색 버튼으로 주소를 찾아 주세요.', addressInput);
 
     if (!orderedSelected().length) fail('card-kind', 'err-kind', '시공 종류를 1개 이상 선택해 주세요.');
 
@@ -917,7 +1104,7 @@
       date: dateInput.value,
       timeSlot: state.timeSlot,
       siteType: state.siteType,
-      address: addressInput.value.trim(),
+      address: composeAddress(),
       selections: orderedSelected().map(function (s) { return { category: s.category, item: s.item }; }),
       other: otherInput.value.trim(),
       agree: agreeInput.checked,
